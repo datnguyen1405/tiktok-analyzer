@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TikTok Creator Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:       #0d0d0d;
+    --surface:  #161616;
+    --card:     #1e1e1e;
+    --border:   #2a2a2a;
+    --tt-red:   #fe2c55;
+    --tt-blue:  #25f4ee;
+    --text:     #f1f1f2;
+    --muted:    #8a8a8a;
+    --green:    #2dca72;
+    --orange:   #ff9f43;
+    --yellow:   #ffd32a;
+    --radius:   12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: linear-gradient(135deg, #161616 0%, #0d0d0d 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--tt-red), #ff006e);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 900; color: #fff;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 18px; font-weight: 700; }
+  .header span { color: var(--muted); font-size: 13px; margin-left: 4px; }
+
+  /* ── Main layout ── */
+  .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Search box ── */
+  .search-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 32px;
+    margin-bottom: 32px;
+  }
+  .search-box h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+  .search-box p  { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .search-row { display: flex; gap: 12px; }
+  .search-row input {
+    flex: 1;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 15px;
+    padding: 13px 18px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-row input:focus { border-color: var(--tt-red); }
+  .search-row input::placeholder { color: var(--muted); }
+  .btn-analyze {
+    background: linear-gradient(135deg, var(--tt-red), #ff006e);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 13px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .btn-analyze:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ── Loading ── */
+  #loading {
+    display: none;
+    text-align: center;
+    padding: 60px 20px;
+  }
+  .spinner {
+    width: 44px; height: 44px;
+    border: 3px solid var(--border);
+    border-top-color: var(--tt-red);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { color: var(--muted); font-size: 14px; }
+
+  /* ── Error ── */
+  #error-box {
+    display: none;
+    background: rgba(254,44,85,0.08);
+    border: 1px solid rgba(254,44,85,0.3);
+    border-radius: 10px;
+    padding: 16px 20px;
+    color: #ff6b8a;
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+
+  /* ── Results ── */
+  #results { display: none; }
+
+  /* ── Profile card ── */
+  .profile-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    margin-bottom: 24px;
+  }
+  .profile-avatar {
+    width: 72px; height: 72px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--tt-red), var(--tt-blue));
+    flex-shrink: 0;
+    object-fit: cover;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 700;
+  }
+  .profile-info h2 { font-size: 20px; font-weight: 700; }
+  .profile-info .username { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+  .profile-info .bio { font-size: 13px; color: #ccc; max-width: 500px; }
+  .profile-stats {
+    display: flex; gap: 28px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .stat-item { text-align: center; }
+  .stat-item .val { font-size: 20px; font-weight: 700; }
+  .stat-item .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* ── Section title ── */
+  .section-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title .badge {
+    background: var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 20px;
+    color: var(--muted);
+  }
+
+  /* ── Metric cards ── */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .metric-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    transition: border-color 0.2s;
+  }
+  .metric-card:hover { border-color: #3a3a3a; }
+  .metric-card .mc-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+  .metric-card .mc-value { font-size: 24px; font-weight: 800; }
+  .metric-card .mc-sub   { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .metric-card.highlight { border-color: rgba(254,44,85,0.4); background: rgba(254,44,85,0.06); }
+
+  /* ── Affiliate section ── */
+  .affiliate-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+  @media (max-width: 700px) { .affiliate-grid { grid-template-columns: 1fr; } }
+  .affiliate-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+  .affiliate-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .aff-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .aff-row:last-of-type { border-bottom: none; }
+  .aff-row .aff-key { font-size: 13px; color: var(--muted); }
+  .aff-row .aff-val { font-size: 14px; font-weight: 600; }
+  .confidence-badge {
+    display: inline-block;
+    background: rgba(255,159,67,0.15);
+    color: var(--orange);
+    border: 1px solid rgba(255,159,67,0.3);
+    border-radius: 20px;
+    font-size: 11px;
+    padding: 3px 10px;
+    margin-left: 8px;
+  }
+  .aff-note {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 14px;
+    line-height: 1.6;
+    font-style: italic;
+  }
+  .product-list { list-style: none; }
+  .product-list li {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .product-list li:last-child { border-bottom: none; }
+  .product-list .p-name { max-width: 70%; }
+  .product-list .p-price { color: var(--tt-red); font-weight: 600; font-size: 12px; }
+  .empty-products { color: var(--muted); font-size: 13px; font-style: italic; }
+
+  /* ── Insights ── */
+  .insights-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .insight-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    border-left: 3px solid var(--border);
+  }
+  .insight-card.top    { border-left-color: var(--yellow); }
+  .insight-card.er     { border-left-color: var(--tt-blue); }
+  .insight-card.freq   { border-left-color: var(--green); }
+  .insight-card.shop   { border-left-color: var(--tt-red); }
+  .insight-card.compare{ border-left-color: var(--orange); }
+  .insight-card.er_top { border-left-color: #a29bfe; }
+  .insight-card.warn   { border-left-color: var(--orange); }
+  .insight-title { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .insight-value { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+  .insight-detail { font-size: 12px; color: var(--muted); margin-bottom: 10px; line-height: 1.5; }
+  .insight-action {
+    font-size: 12px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 8px;
+    padding: 8px 10px;
+    line-height: 1.5;
+    color: #ddd;
+  }
+  .insight-action::before { content: "→ "; color: var(--tt-red); font-weight: 700; }
+  .insight-link { font-size: 11px; color: var(--muted); text-decoration: none; display: block; margin-top: 8px; }
+  .insight-link:hover { color: var(--tt-blue); }
+
+  /* ── Video table ── */
+  .table-wrapper {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 28px;
+  }
+  .table-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .table-header h3 { font-size: 15px; font-weight: 600; }
+  .export-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 14px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .export-btn:hover { background: var(--border); }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: var(--surface); }
+  th {
+    padding: 11px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  th:hover { color: var(--text); }
+  th .sort-arrow { margin-left: 4px; opacity: 0.4; }
+  td {
+    padding: 11px 14px;
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .td-desc { max-width: 260px; }
+  .td-desc-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .td-desc a { color: var(--tt-blue); text-decoration: none; font-size: 11px; display: block; margin-top: 2px; }
+  .shop-badge {
+    background: rgba(254,44,85,0.15);
+    color: var(--tt-red);
+    border: 1px solid rgba(254,44,85,0.3);
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    white-space: nowrap;
+  }
+  .er-bar {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .er-bar-bg {
+    flex: 1; height: 6px; background: var(--border); border-radius: 3px; min-width: 60px;
+  }
+  .er-bar-fill { height: 100%; border-radius: 3px; }
+  .er-text { font-size: 12px; min-width: 36px; text-align: right; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 32px 0 24px;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">T</div>
+  <div>
+    <h1>TikTok Creator Analyzer <span>by Ethan</span></h1>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Search -->
+  <div class="search-box">
+    <h2>Phân tích TikTok Creator</h2>
+    <p>Nhập link profile của creator bất kỳ để xem video performance, affiliate và insight.</p>
+    <div class="search-row">
+      <input type="text" id="urlInput"
+        placeholder="https://www.tiktok.com/@username  hoặc  @username"
+        onkeydown="if(event.key==='Enter') analyze()">
+      <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">🔍 Phân tích</button>
+      <button class="btn-analyze" id="clearBtn" onclick="clearCache()"
+        style="background:#3a3a3a;color:#ccc;display:none">🗑 Clear</button>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div id="error-box"></div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p class="loading-text" id="loadingText">Đang mở TikTok và lấy dữ liệu...<br>Quá trình này mất 15–30 giây.</p>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <!-- Profile -->
+    <div class="profile-card" id="profileCard"></div>
+
+    <!-- Metrics summary -->
+    <div class="section-title">📈 Tổng quan hiệu suất <span class="badge" id="videoCountBadge"></span></div>
+    <div class="cards-grid" id="metricsGrid"></div>
+
+    <!-- Affiliate -->
+    <div class="section-title">🛒 Affiliate Performance <span class="badge">Ước tính</span></div>
+    <div class="affiliate-grid" id="affiliateGrid"></div>
+
+    <!-- Insights -->
+    <div class="section-title">💡 AI Insights</div>
+    <div class="insights-grid" id="insightsGrid"></div>
+
+    <!-- Videos table -->
+    <div class="table-wrapper">
+      <div class="table-header" style="flex-wrap:wrap;gap:10px">
+        <h3 id="tableTitle" style="margin-right:auto">Video gần đây</h3>
+        <label style="font-size:13px;color:#ccc;display:flex;align-items:center;gap:6px">
+          📅 Khoảng thời gian:
+          <select id="filterRange" onchange="onFilterChange()"
+            style="background:#1a1a1a;color:#fff;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:13px">
+            <option value="all" selected>Tất cả</option>
+            <option value="7">7 ngày qua</option>
+            <option value="30">30 ngày qua</option>
+            <option value="90">90 ngày qua</option>
+            <option value="180">6 tháng qua</option>
+            <option value="365">1 năm qua</option>
+            <option value="custom">Tuỳ chỉnh...</option>
+          </select>
+        </label>
+        <div id="customRange" style="display:none;gap:6px;align-items:center;font-size:13px;color:#ccc">
+          <input type="date" id="dateFrom" onchange="onFilterChange()"
+            style="background:#1a1a1a;color:#fff;border:1px solid #444;border-radius:6px;padding:5px">
+          <span>→</span>
+          <input type="date" id="dateTo" onchange="onFilterChange()"
+            style="background:#1a1a1a;color:#fff;border:1px solid #444;border-radius:6px;padding:5px">
+        </div>
+        <button class="export-btn" onclick="exportCSV()">⬇ Export CSV</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table id="videoTable">
+          <thead>
+            <tr>
+              <th onclick="sortTable('date')">#&nbsp;Ngày <span class="sort-arrow">↕</span></th>
+              <th>Nội dung</th>
+              <th onclick="sortTable('views')">👁 Views <span class="sort-arrow">↕</span></th>
+              <th onclick="sortTable('likes')">❤️ Likes <span class="sort-arrow">↕</span></th>
+              <th onclick="sortTable('comments')">💬 Comments <span class="sort-arrow">↕</span></th>
+              <th onclick="sortTable('shares')">↗ Shares <span class="sort-arrow">↕</span></th>
+              <th onclick="sortTable('saves')">🔖 Saves <span class="sort-arrow">↕</span></th>
+              <th onclick="sortTable('er')">⚡ ER% <span class="sort-arrow">↕</span></th>
+              <th>Shop?</th>
+            </tr>
+          </thead>
+          <tbody id="videoTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+
+  <div class="footer">
+    Dữ liệu public scrape từ TikTok — affiliate là <strong>ước tính</strong>, không phải số thật.<br>
+    Benchmark: CTR 1.2–4% · CVR 0.8–2.8% · AOV 195k ₫ · Hoa hồng 5.8%
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ─── State ──────────────────────────────────────────────────────────────────
+let globalVideos = [];        // full set from backend
+let filteredVideos = [];      // after date filter
+let currentProfile = null;
+let sortKey = 'views';
+let sortAsc  = false;
+
+// ─── Filter ─────────────────────────────────────────────────────────────────
+function parseVideoDate(s) {
+  // "dd/MM/yyyy" → Date
+  if (!s) return null;
+  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  return new Date(+m[3], +m[2] - 1, +m[1]);
+}
+
+function applyFilter() {
+  const sel = document.getElementById('filterRange').value;
+  const customWrap = document.getElementById('customRange');
+  customWrap.style.display = (sel === 'custom') ? 'flex' : 'none';
+
+  if (sel === 'all') {
+    filteredVideos = globalVideos.slice();
+  } else if (sel === 'custom') {
+    const f = document.getElementById('dateFrom').value;
+    const t = document.getElementById('dateTo').value;
+    const from = f ? new Date(f) : null;
+    const to   = t ? new Date(t + 'T23:59:59') : null;
+    filteredVideos = globalVideos.filter(v => {
+      const d = parseVideoDate(v.date);
+      if (!d) return false;
+      if (from && d < from) return false;
+      if (to   && d > to)   return false;
+      return true;
+    });
+  } else {
+    const days = parseInt(sel, 10);
+    const cutoff = new Date(Date.now() - days * 86400 * 1000);
+    filteredVideos = globalVideos.filter(v => {
+      const d = parseVideoDate(v.date);
+      return d && d >= cutoff;
+    });
+  }
+}
+
+function onFilterChange() {
+  applyFilter();
+  renderMetrics(filteredVideos, currentProfile);
+  renderTable(filteredVideos);
+}
+
+// ─── Cache (localStorage) ───────────────────────────────────────────────────
+const CACHE_KEY = 'tiktok_analyzer_cache_v1';
+
+function saveCache(url, data) {
+  try {
+    const payload = JSON.stringify({ url, data, ts: Date.now() });
+    localStorage.setItem(CACHE_KEY, payload);
+    console.log('[cache] saved', (payload.length/1024).toFixed(1), 'KB');
+  } catch (e) {
+    console.warn('[cache] save failed', e);
+  }
+}
+
+function loadCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function clearCache() {
+  localStorage.removeItem(CACHE_KEY);
+  document.getElementById('urlInput').value = '';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('clearBtn').style.display = 'none';
+  hideError();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function restoreFromCache() {
+  const cached = loadCache();
+  if (!cached || !cached.data) return;
+  document.getElementById('urlInput').value = cached.url || '';
+  renderAll(cached.data);
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('clearBtn').style.display = '';
+}
+
+window.addEventListener('DOMContentLoaded', restoreFromCache);
+
+// ─── Analyze ────────────────────────────────────────────────────────────────
+async function analyze() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) { showError('Vui lòng nhập URL TikTok.'); return; }
+
+  // New analysis → wipe previous cache + UI
+  localStorage.removeItem(CACHE_KEY);
+  setLoading(true);
+  hideError();
+  document.getElementById('results').style.display = 'none';
+
+  const messages = [
+    'Đang mở TikTok và lấy dữ liệu...<br>Quá trình này mất 15–30 giây.',
+    'Đang scroll profile để tải video...',
+    'Đang phân tích affiliate và TikTok Shop...',
+    'Đang tạo insights...',
+  ];
+  let mi = 0;
+  const msgInterval = setInterval(() => {
+    mi = (mi + 1) % messages.length;
+    document.getElementById('loadingText').innerHTML = messages[mi];
+  }, 4000);
+
+  try {
+    const res  = await fetch('/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const json = await res.json();
+    clearInterval(msgInterval);
+
+    if (!json.success) { showError(json.error); setLoading(false); return; }
+
+    renderAll(json.data);
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('clearBtn').style.display = '';
+    saveCache(url, json.data);
+    window.scrollTo({ top: document.getElementById('results').offsetTop - 20, behavior: 'smooth' });
+
+  } catch(e) {
+    clearInterval(msgInterval);
+    showError('Không kết nối được server. Hãy chắc chắn app đang chạy.');
+  }
+  setLoading(false);
+}
+
+// ─── Render ──────────────────────────────────────────────────────────────────
+function renderAll(data) {
+  globalVideos = data.videos || [];
+  currentProfile = data.profile;
+  applyFilter();   // honours current filterRange selection
+  renderProfile(data.profile, data.total_analyzed);
+  renderMetrics(filteredVideos, data.profile);
+  renderAffiliate(data.affiliate);
+  renderInsights(data.insights);
+  renderTable(filteredVideos);
+}
+
+function fmtNum(n) {
+  n = parseInt(n) || 0;
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+function fmtVND(n) {
+  return parseInt(n||0).toLocaleString('vi-VN') + ' ₫';
+}
+
+// Profile
+function renderProfile(p, total) {
+  const el = document.getElementById('profileCard');
+  const avatarHTML = p.avatar
+    ? `<img class="profile-avatar" src="${p.avatar}" alt="">`
+    : `<div class="profile-avatar">${(p.nickname||p.username||'?')[0].toUpperCase()}</div>`;
+
+  el.innerHTML = `
+    ${avatarHTML}
+    <div class="profile-info" style="flex:1">
+      <h2>${p.nickname || p.username || '—'}${p.verified ? ' ✅' : ''}</h2>
+      <div class="username">@${p.username || '?'}</div>
+      ${p.bio ? `<div class="bio">${p.bio}</div>` : ''}
+      <div class="profile-stats">
+        <div class="stat-item"><div class="val">${fmtNum(p.followers)}</div><div class="lbl">Followers</div></div>
+        <div class="stat-item"><div class="val">${fmtNum(p.following)}</div><div class="lbl">Following</div></div>
+        <div class="stat-item"><div class="val">${fmtNum(p.total_likes)}</div><div class="lbl">Total Likes</div></div>
+        <div class="stat-item"><div class="val">${fmtNum(p.video_count)}</div><div class="lbl">Videos</div></div>
+        <div class="stat-item"><div class="val" style="color:var(--tt-red)">${total}</div><div class="lbl">Phân tích được</div></div>
+      </div>
+    </div>`;
+  document.getElementById('videoCountBadge').textContent = `${total} videos`;
+}
+
+// Metrics
+function renderMetrics(videos, profile) {
+  if (!videos || !videos.length) return;
+  const totalViews    = videos.reduce((s,v) => s + v.views, 0);
+  const totalLikes    = videos.reduce((s,v) => s + v.likes, 0);
+  const totalComments = videos.reduce((s,v) => s + v.comments, 0);
+  const totalShares   = videos.reduce((s,v) => s + v.shares, 0);
+  const avgER         = videos.reduce((s,v) => s + v.er, 0) / videos.length;
+  const shopCount     = videos.filter(v => v.has_shop).length;
+  const avgViews      = Math.round(totalViews / videos.length);
+
+  const cards = [
+    { label:'Tổng Views', value: fmtNum(totalViews),    sub:'(tất cả video)' },
+    { label:'Avg Views/video', value: fmtNum(avgViews), sub:'trung bình mỗi clip', hl: true },
+    { label:'Tổng Likes',     value: fmtNum(totalLikes),    sub:'' },
+    { label:'Tổng Comments',  value: fmtNum(totalComments), sub:'' },
+    { label:'Tổng Shares',    value: fmtNum(totalShares),   sub:'' },
+    { label:'Avg ER%',        value: avgER.toFixed(2)+'%',  sub: avgER>=6?'🔥 Rất tốt':avgER>=3?'✅ Tốt':'⚠️ Thấp', hl: true },
+    { label:'Videos có Shop', value: shopCount,             sub: Math.round(shopCount/videos.length*100)+'% tổng video' },
+  ];
+
+  document.getElementById('metricsGrid').innerHTML = cards.map(c => `
+    <div class="metric-card${c.hl?' highlight':''}">
+      <div class="mc-label">${c.label}</div>
+      <div class="mc-value">${c.value}</div>
+      <div class="mc-sub">${c.sub}</div>
+    </div>`).join('');
+}
+
+// Affiliate
+function renderAffiliate(aff) {
+  const grid = document.getElementById('affiliateGrid');
+  if (!aff || aff.total_shop_videos === 0) {
+    grid.innerHTML = `
+      <div class="affiliate-card" style="grid-column:1/-1">
+        <p style="color:var(--muted);font-size:14px">⚠️ ${aff?.note || 'Không phát hiện video có TikTok Shop.'}</p>
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = `
+    <div class="affiliate-card">
+      <h3>📊 Ước tính hiệu suất <span class="confidence-badge">${aff.confidence}</span></h3>
+      <div class="aff-row"><span class="aff-key">Video có Shop</span><span class="aff-val">${aff.total_shop_videos} videos</span></div>
+      <div class="aff-row"><span class="aff-key">Tổng views shop</span><span class="aff-val">${fmtNum(aff.total_shop_views)}</span></div>
+      <div class="aff-row"><span class="aff-key">Lượt click ước tính</span><span class="aff-val">${(aff.est_clicks_avg||0).toLocaleString()}</span></div>
+      <div class="aff-row"><span class="aff-key">Range click</span><span class="aff-val" style="font-size:12px">${aff.est_clicks_range}</span></div>
+      <div class="aff-row"><span class="aff-key">Đơn hàng ước tính</span><span class="aff-val">${(aff.est_purchases_avg||0).toLocaleString()}</span></div>
+      <div class="aff-row"><span class="aff-key">Doanh thu affiliate</span><span class="aff-val" style="color:var(--green)">${fmtVND(aff.est_revenue_avg)}</span></div>
+      <div class="aff-row"><span class="aff-key">Range doanh thu</span><span class="aff-val" style="font-size:11px">${aff.est_revenue_range}</span></div>
+      <p class="aff-note">${aff.note}</p>
+    </div>
+    <div class="affiliate-card">
+      <h3>🛍 Sản phẩm phát hiện được</h3>
+      ${!aff.products || !aff.products.length
+        ? '<p class="empty-products">Không parse được tên sản phẩm. Có thể creator dùng link ngắn hoặc TikTok thay đổi API.</p>'
+        : `<ul class="product-list">${aff.products.map(p => `
+            <li>
+              <span class="p-name">${p.name || '(chưa rõ tên)'}</span>
+              <span class="p-price">${p.price ? fmtVND(p.price) : ''}</span>
+            </li>`).join('')}</ul>`
+      }
+    </div>`;
+}
+
+// Insights
+function renderInsights(insights) {
+  if (!insights || !insights.length) {
+    document.getElementById('insightsGrid').innerHTML = '<p style="color:var(--muted)">Không đủ dữ liệu để tạo insights.</p>';
+    return;
+  }
+  document.getElementById('insightsGrid').innerHTML = insights.map(ins => `
+    <div class="insight-card ${ins.type}">
+      <div class="insight-title">${ins.title}</div>
+      <div class="insight-value">${ins.value}</div>
+      <div class="insight-detail">${ins.detail}</div>
+      ${ins.action ? `<div class="insight-action">${ins.action}</div>` : ''}
+      ${ins.url ? `<a class="insight-link" href="${ins.url}" target="_blank">🔗 Xem video này</a>` : ''}
+    </div>`).join('');
+}
+
+// Table
+function renderTable(videos) {
+  document.getElementById('tableTitle').textContent = `${videos.length} Videos gần đây`;
+  const tbody = document.getElementById('videoTbody');
+
+  const sorted = [...videos].sort((a,b) => {
+    let va = a[sortKey], vb = b[sortKey];
+    if (typeof va === 'string') va = va.toLowerCase(), vb = vb.toLowerCase();
+    return sortAsc ? (va > vb ? 1 : -1) : (va < vb ? 1 : -1);
+  });
+
+  tbody.innerHTML = sorted.map((v, i) => {
+    const erColor = v.er >= 6 ? '#2dca72' : v.er >= 3 ? '#25f4ee' : '#8a8a8a';
+    const erPct   = Math.min(v.er / 15 * 100, 100);
+    return `
+    <tr>
+      <td style="color:var(--muted);font-size:12px">${v.date || '—'}</td>
+      <td class="td-desc">
+        <span class="td-desc-text" title="${v.desc}">${v.desc || '(không có caption)'}</span>
+        <a href="${v.url}" target="_blank">↗ Xem video</a>
+      </td>
+      <td><strong>${fmtNum(v.views)}</strong></td>
+      <td>${fmtNum(v.likes)}</td>
+      <td>${fmtNum(v.comments)}</td>
+      <td>${fmtNum(v.shares)}</td>
+      <td>${fmtNum(v.saves)}</td>
+      <td>
+        <div class="er-bar">
+          <div class="er-bar-bg"><div class="er-bar-fill" style="width:${erPct}%;background:${erColor}"></div></div>
+          <span class="er-text" style="color:${erColor}">${v.er}%</span>
+        </div>
+      </td>
+      <td>${v.has_shop ? '<span class="shop-badge">🛒 Shop</span>' : '<span style="color:var(--muted);font-size:12px">—</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Sort
+function sortTable(key) {
+  if (sortKey === key) sortAsc = !sortAsc;
+  else { sortKey = key; sortAsc = false; }
+  renderTable(filteredVideos);
+}
+
+// Export CSV
+function exportCSV() {
+  if (!filteredVideos.length) return;
+  const cols = ['date','desc','views','likes','comments','shares','saves','er','has_shop'];
+  const labels = ['Ngày','Nội dung','Views','Likes','Comments','Shares','Saves','ER%','Có Shop'];
+  const rows = filteredVideos.map(v =>
+    cols.map(k => {
+      const val = v[k];
+      if (typeof val === 'string' && (val.includes(',') || val.includes('"')))
+        return `"${val.replace(/"/g,'""')}"`;
+      return val;
+    }).join(',')
+  );
+  const csv  = '﻿' + labels.join(',') + '\n' + rows.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = 'tiktok_analysis.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// UI helpers
+function setLoading(on) {
+  document.getElementById('loading').style.display   = on ? 'block' : 'none';
+  document.getElementById('analyzeBtn').disabled     = on;
+  document.getElementById('analyzeBtn').textContent  = on ? '⏳ Đang phân tích...' : '🔍 Phân tích';
+}
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  el.textContent = '⚠️ ' + msg;
+  el.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('error-box').style.display = 'none';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.venv/
+venv/
+env/
+
+# IDE / OS / tooling
+.vscode/
+.idea/
+.claude/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs / debug
+*.log
+_debug_*.py
+_dump*
+_response_body*
+_screenshot*
+_stealth*
+_shop_dump*
+
+# Playwright
+.playwright-browsers/
+
+# Local cache
+*.cache
